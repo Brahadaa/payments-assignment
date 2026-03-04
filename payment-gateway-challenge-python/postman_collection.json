@@ -1,0 +1,485 @@
+{
+    "info": {
+        "name": "Payment Gateway API",
+        "description": "Full test suite for the Checkout.com Payment Gateway",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [
+        {
+            "key": "base_url",
+            "value": "http://localhost:8000"
+        },
+        {
+            "key": "payment_id",
+            "value": ""
+        }
+    ],
+    "item": [
+        {
+            "name": "Health Check",
+            "item": [
+                {
+                    "name": "GET / — Ping",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{base_url}}/"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Returns app name', () => {",
+                                    "    const data = pm.response.json();",
+                                    "    pm.expect(data.app).to.eql('payment-gateway-api');",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Process Payment — Authorized",
+            "item": [
+                {
+                    "name": "POST /payments — Authorized (card ending 7)",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248877\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"GBP\",\n    \"amount\": 100,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Status is Authorized', () => pm.expect(data.status).to.eql('Authorized'));",
+                                    "pm.test('Last four digits correct', () => pm.expect(data.last_four_card_digits).to.eql('8877'));",
+                                    "pm.test('Currency correct', () => pm.expect(data.currency).to.eql('GBP'));",
+                                    "pm.test('Amount correct', () => pm.expect(data.amount).to.eql(100));",
+                                    "pm.test('Has payment ID', () => pm.expect(data.id).to.be.a('string'));",
+                                    "pm.test('No CVV in response', () => pm.expect(data.cvv).to.be.undefined);",
+                                    "pm.test('No full card number in response', () => pm.expect(data.card_number).to.be.undefined);",
+                                    "// Save payment ID for retrieval test",
+                                    "pm.collectionVariables.set('payment_id', data.id);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "POST /payments — Authorized (card ending 1)",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248871\",\n    \"expiry_month\": 6,\n    \"expiry_year\": 2030,\n    \"currency\": \"USD\",\n    \"amount\": 5050,\n    \"cvv\": \"4567\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Status is Authorized', () => pm.expect(data.status).to.eql('Authorized'));",
+                                    "pm.test('Last four digits correct', () => pm.expect(data.last_four_card_digits).to.eql('8871'));",
+                                    "pm.test('Currency is USD', () => pm.expect(data.currency).to.eql('USD'));",
+                                    "pm.test('Amount is 5050', () => pm.expect(data.amount).to.eql(5050));",
+                                    "pm.test('4-digit CVV not leaked', () => pm.expect(data.cvv).to.be.undefined);"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Process Payment — Declined",
+            "item": [
+                {
+                    "name": "POST /payments — Declined (card ending 4)",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248874\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"GBP\",\n    \"amount\": 100,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Status is Declined', () => pm.expect(data.status).to.eql('Declined'));",
+                                    "pm.test('Last four digits correct', () => pm.expect(data.last_four_card_digits).to.eql('8874'));",
+                                    "pm.test('Still has ID', () => pm.expect(data.id).to.be.a('string'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "POST /payments — Declined (card ending 8)",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248878\",\n    \"expiry_month\": 12,\n    \"expiry_year\": 2030,\n    \"currency\": \"EUR\",\n    \"amount\": 999,\n    \"cvv\": \"456\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Status is Declined', () => pm.expect(pm.response.json().status).to.eql('Declined'));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Process Payment — Rejected (Validation)",
+            "item": [
+                {
+                    "name": "POST /payments — Invalid card number",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"abc\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"GBP\",\n    \"amount\": 100,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Status is Rejected', () => pm.expect(data.status).to.eql('Rejected'));",
+                                    "pm.test('Has errors array', () => pm.expect(data.errors).to.be.an('array'));",
+                                    "pm.test('Error mentions card', () => pm.expect(data.errors.some(e => e.toLowerCase().includes('card'))).to.be.true);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "POST /payments — Expired card",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248877\",\n    \"expiry_month\": 1,\n    \"expiry_year\": 2020,\n    \"currency\": \"GBP\",\n    \"amount\": 100,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Status is Rejected', () => pm.expect(data.status).to.eql('Rejected'));",
+                                    "pm.test('Error mentions future', () => pm.expect(data.errors.some(e => e.toLowerCase().includes('future'))).to.be.true);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "POST /payments — Bad currency",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248877\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"JPY\",\n    \"amount\": 100,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                                    "pm.test('Mentions supported currencies', () => {",
+                                    "    const errors = pm.response.json().errors;",
+                                    "    pm.expect(errors.some(e => e.includes('GBP'))).to.be.true;",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "POST /payments — Zero amount",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248877\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"GBP\",\n    \"amount\": 0,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                                    "pm.test('Error mentions amount', () => {",
+                                    "    pm.expect(pm.response.json().errors.some(e => e.includes('greater than 0'))).to.be.true;",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "POST /payments — Multiple errors at once",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"short\",\n    \"expiry_month\": 13,\n    \"expiry_year\": 2030,\n    \"currency\": \"XYZ\",\n    \"amount\": -1,\n    \"cvv\": \"1\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Status is Rejected', () => pm.expect(data.status).to.eql('Rejected'));",
+                                    "pm.test('At least 4 errors collected', () => pm.expect(data.errors.length).to.be.at.least(4));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Retrieve Payment",
+            "item": [
+                {
+                    "name": "GET /payments/:id — Existing payment",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{base_url}}/payments/{{payment_id}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const data = pm.response.json();",
+                                    "pm.test('ID matches', () => pm.expect(data.id).to.eql(pm.collectionVariables.get('payment_id')));",
+                                    "pm.test('Status is Authorized', () => pm.expect(data.status).to.eql('Authorized'));",
+                                    "pm.test('Last four digits correct', () => pm.expect(data.last_four_card_digits).to.eql('8877'));",
+                                    "pm.test('No CVV in response', () => pm.expect(data.cvv).to.be.undefined);",
+                                    "pm.test('No full card number', () => pm.expect(data.card_number).to.be.undefined);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "GET /payments/:id — Not found (404)",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{base_url}}/payments/550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                                    "pm.test('Error message', () => {",
+                                    "    pm.expect(pm.response.json().detail).to.eql('Payment not found');",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "GET /payments/:id — Invalid UUID (422)",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{base_url}}/payments/not-a-uuid"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 422', () => pm.response.to.have.status(422));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Bank Errors",
+            "item": [
+                {
+                    "name": "POST /payments — Bank 503 (card ending 0)",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248870\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"GBP\",\n    \"amount\": 100,\n    \"cvv\": \"123\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 502', () => pm.response.to.have.status(502));",
+                                    "pm.test('Error message', () => {",
+                                    "    pm.expect(pm.response.json().error).to.include('retry');",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Security Checks",
+            "item": [
+                {
+                    "name": "POST /payments — Verify no sensitive data leaked",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base_url}}/payments",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"card_number\": \"2222405343248877\",\n    \"expiry_month\": 4,\n    \"expiry_year\": 2030,\n    \"currency\": \"GBP\",\n    \"amount\": 100,\n    \"cvv\": \"9876\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const body = pm.response.text();",
+                                    "pm.test('Full card number not in response', () => {",
+                                    "    pm.expect(body).to.not.include('2222405343248877');",
+                                    "});",
+                                    "pm.test('CVV not in response', () => {",
+                                    "    pm.expect(body).to.not.include('9876');",
+                                    "});",
+                                    "const data = pm.response.json();",
+                                    "pm.test('Only last 4 digits present', () => {",
+                                    "    pm.expect(data.last_four_card_digits).to.eql('8877');",
+                                    "    pm.expect(data.last_four_card_digits.length).to.eql(4);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
